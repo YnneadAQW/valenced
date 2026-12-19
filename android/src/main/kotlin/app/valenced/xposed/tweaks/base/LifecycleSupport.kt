@@ -209,6 +209,9 @@ fun withAppContext(block: (Context) -> Unit) {
     block(ctx)
 }
 
+/** The launcher activity, if this process created it yet. */
+internal val appActivity: Activity? get() = activityRef.get()
+
 /** Tweak or plugin code should use [app.valenced.xposed.api.HostScope.withAppActivity] instead. */
 fun withAppActivity(block: (Activity) -> Unit) {
     val act = synchronized(subscriberLock) {

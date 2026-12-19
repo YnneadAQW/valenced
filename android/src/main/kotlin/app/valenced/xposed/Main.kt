@@ -55,6 +55,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
         pluginMethods,
         pluginInstallMethods,
         valencedScriptLoader,
+        bootWatchdog,
     )
 
     override fun initZygote(startupParam: IXposedHookZygoteInit.StartupParam) {

@@ -1,5 +1,6 @@
 package app.valenced.xposed.tweaks
 
+import app.valenced.xposed.ValencedConstants
 import app.valenced.xposed.tweak
 import java.io.File
 
@@ -42,4 +43,20 @@ internal fun blockDexProfile(apk: File): Boolean {
     profile.setReadable(false, false)
     profile.setReadable(true, true)
     return true
+}
+
+/**
+ * Deletes what clearing the app cache deletes for Valenced: its own caches, and the code dexopt compiled for the
+ * APKs LSPatch unpacked. The code stays loaded until the next launch.
+ *
+ * @param hostApk The APK the host runs from, to keep its dexopt profile blocked.
+ */
+internal fun purgeCaches(dataDir: File, hostApk: File) {
+    File(dataDir, ValencedConstants.CACHE_DIR).deleteRecursively()
+    File(dataDir, "cache/lspatch").walkTopDown()
+        .filter { it.isDirectory && it.name == "oat" }
+        .toList()
+        .forEach { it.deleteRecursively() }
+
+    if (hostApk.isUnpackedIn(dataDir)) blockDexProfile(hostApk)
 }

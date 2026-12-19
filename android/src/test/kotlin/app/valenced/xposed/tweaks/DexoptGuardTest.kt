@@ -6,7 +6,7 @@ import java.nio.file.attribute.PosixFilePermission
 import kotlin.test.*
 
 /**
- * The dexopt profile block against the real filesystem, laid out like LSPatch's cache directory.
+ * The dexopt profile block and the cache purge against the real filesystem, laid out like LSPatch's cache directory.
  */
 class DexoptGuardTest {
     private val dataDir: File = Files.createTempDirectory("valenced-dexopt-test").toFile()
@@ -63,5 +63,35 @@ class DexoptGuardTest {
 
         assertFalse(blockDexProfile(apk))
         assertTrue(verified.isFile)
+    }
+
+    @Test
+    fun `purge deletes the Valenced caches and compiled code only`() {
+        compile()
+        val moduleOat = File(dataDir, "cache/lspatch/app.valenced/oat/arm64").apply { mkdirs() }
+        val moduleApk = File(dataDir, "cache/lspatch/app.valenced/456.apk").apply { writeText("apk") }
+        val valencedCache = File(dataDir, "cache/valenced").apply { mkdirs() }
+        File(valencedCache, "modules.358015").writeText("cache")
+        val other = File(dataDir, "cache/http/entry").apply { parentFile!!.mkdirs(); writeText("discord") }
+
+        purgeCaches(dataDir, apk)
+
+        assertFalse(valencedCache.exists())
+        assertFalse(moduleOat.parentFile!!.exists())
+        assertEquals(listOf("123.apk.cur.prof"), oatDir.list()?.toList())
+        assertTrue(apk.isFile)
+        assertTrue(moduleApk.isFile)
+        assertTrue(other.isFile)
+    }
+
+    @Test
+    fun `purge leaves the profile of an installed host alone`() {
+        val installed = File(Files.createTempDirectory("valenced-installed").toFile(), "base.apk")
+        try {
+            purgeCaches(dataDir, installed)
+            assertFalse(File(installed.parentFile, "oat").exists())
+        } finally {
+            installed.parentFile!!.deleteRecursively()
+        }
     }
 }
