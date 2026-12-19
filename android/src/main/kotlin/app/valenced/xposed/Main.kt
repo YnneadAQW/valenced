@@ -29,6 +29,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     private val tweaks: List<TweakSpec> = listOf(
         // Framework
+        dexoptGuard,
         lifecycleSupport,
         valencedBridgeSupport,
         scriptLoader,
