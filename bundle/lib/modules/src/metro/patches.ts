@@ -1,5 +1,10 @@
 import { onAnyModuleFirstRequired } from '@valenced/modules/metro/subscriptions'
-import { cache, cacheBlacklistedModule, Uncached } from '../caches'
+import {
+    cache,
+    cacheBlacklistedModule,
+    Uncached,
+    validateCache,
+} from '../caches'
 import {
     global,
     metroImportAll,
@@ -15,6 +20,12 @@ export const mUninitialized = new Set<Metro.ModuleID>()
 export const mInitialized = new Set<Metro.ModuleID>()
 
 export const mDeps = new Map<Metro.ModuleID, Metro.DependencyMap>()
+
+/**
+ * Hash of the bundle's module graph. Set when the first module is required.
+ * Caches hold module IDs, so they only fit the bundle with the same hash.
+ */
+export let mBundleHash: number | undefined
 
 export const mList: ValencedMetro.ModuleList = new Map()
 
@@ -198,8 +209,26 @@ function applyBlacklist() {
         for (const id of cache.blacklist) mUninitialized.delete(id)
 }
 
+function hashModuleGraph() {
+    let hash = mDeps.size
+    let index = 0
+
+    mDeps.forEach(deps => {
+        hash = ((hash << 5) - hash + deps.length) | 0
+        // Sampled dependency IDs, a full pass costs too much at startup
+        if (!(index++ & 7))
+            for (let i = 0; i < deps.length; i++)
+                hash = ((hash << 5) - hash + deps[i]!) | 0
+    })
+
+    // Positive, so any native integer conversion keeps the value
+    return hash >>> 1
+}
+
 // Restore blacklists when the first module is required
 const unsub = onAnyModuleFirstRequired(() => {
     unsub()
+    // Bundle defines its modules before requiring the first one
+    validateCache((mBundleHash = hashModuleGraph()))
     applyBlacklist()
 })

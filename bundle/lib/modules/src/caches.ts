@@ -15,13 +15,53 @@ export const Uncached: Cache = {
     version: ExpectedCacheVersion,
 }
 
+/**
+ * Reserved finds key with the hash of the bundle the cache was built for.
+ * Kept in finds, so the native cache format stays the same.
+ */
+const BundleKey = '$bundle'
+
 // In-memory cache
-export let cache: Cache =
-    callNativeMethodSync('valenced.caches.modules.read', []) ?? Uncached
+export let cache: Cache = readCache() ?? Uncached
 
 if (cache.version !== ExpectedCacheVersion) {
     Uncached.outdated = true
     cache = Uncached
+}
+
+function readCache() {
+    try {
+        return callNativeMethodSync('valenced.caches.modules.read', [])
+    } catch (e) {
+        // Throwing here aborts the host bundle. Running uncached is slower, but it boots.
+        nativeLoggingHook(
+            `\u001b[31mUnable to read modules cache: ${e}\u001b[0m`,
+            2,
+        )
+        return null
+    }
+}
+
+/**
+ * Drops the cache when it was built for another bundle.
+ *
+ * Cached finds and blacklists are module IDs, which only fit the bundle they came from.
+ * Native keys the cache file by app version and OTA commit, and that key can miss a bundle change.
+ *
+ * @param bundleHash The hash of the running bundle.
+ */
+export function validateCache(bundleHash: number) {
+    if (cache !== Uncached) {
+        if (cache.finds[BundleKey]?.[0] === bundleHash) return
+
+        nativeLoggingHook(
+            '\u001b[33mModules cache was built for another bundle, starting over\u001b[0m',
+            1,
+        )
+        cache = Uncached
+    }
+
+    Uncached.finds[BundleKey] = { 0: bundleHash as FilterResultFlag }
 }
 
 export type Blacklist = Metro.ModuleID[]

@@ -1,3 +1,4 @@
+import { mBundleHash } from '@valenced/modules/metro/patches'
 import {
     callNativeMethod,
     callNativeMethodSync,
@@ -13,13 +14,35 @@ export const Uncached: Cache = {
     version: ExpectedCacheVersion,
 }
 
+/**
+ * Reserved data key with the hash of the bundle the cache was built for.
+ * Only in the saved cache, so the native cache format stays the same.
+ */
+const BundleKey = '$bundle'
+
 // In-memory cache
-export let cache: Cache =
-    callNativeMethodSync('valenced.caches.assets.read', []) ?? Uncached
+export let cache: Cache = readCache() ?? Uncached
 
 if (cache.version !== ExpectedCacheVersion) {
     Uncached.outdated = true
     cache = Uncached
+} else if (cache !== Uncached) {
+    // Asset module IDs only fit the bundle they came from
+    const bundle = cache.data[BundleKey] as { hash?: number } | undefined
+    delete cache.data[BundleKey]
+    if (bundle?.hash !== mBundleHash) cache = Uncached
+}
+
+function readCache() {
+    try {
+        return callNativeMethodSync('valenced.caches.assets.read', [])
+    } catch (e) {
+        nativeLoggingHook(
+            `\u001b[31mUnable to read assets cache: ${e}\u001b[0m`,
+            2,
+        )
+        return null
+    }
 }
 
 export interface Cache {
@@ -34,7 +57,11 @@ export interface Cache {
 }
 
 const save = debounce(() => {
-    callNativeMethod('valenced.caches.assets.write', [cache.data])
+    callNativeMethod('valenced.caches.assets.write', [
+        mBundleHash === undefined
+            ? cache.data
+            : { ...cache.data, [BundleKey]: { hash: mBundleHash } },
+    ])
 }, 1000)
 
 /**
