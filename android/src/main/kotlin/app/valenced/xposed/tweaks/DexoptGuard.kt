@@ -18,6 +18,7 @@ val dexoptGuard by tweak {
     if (!apk.isUnpackedIn(File(appInfo.dataDir))) return@tweak
 
     if (blockDexProfile(apk)) log.i("Blocked the dexopt profile of ${apk.name}")
+    else log.d("Dexopt profile of ${apk.name} is still blocked")
 }
 
 /** Whether LSPatch unpacked this APK. The system owns the profiles of an installed one. */
