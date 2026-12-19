@@ -122,12 +122,14 @@ export function* lookupModules(filter: Filter, options?: LookupModulesOptions) {
                     exports = getInitializedModuleExports(id)
                 else if (includeUninit) {
                     if (notInit) {
+                        notFound = false
                         yield [undefined, id]
                         continue
                     }
                     exports = metroRequire(id)
                 } else continue
 
+                notFound = false
                 cached.add(id)
 
                 if (__BUILD_FLAG_DEBUG_MODULE_LOOKUPS__)
