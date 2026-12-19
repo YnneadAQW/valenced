@@ -127,6 +127,26 @@ test('drops the cache when a dependency map changed', async () => {
     expect(next.caches.cache).toBe(next.caches.Uncached)
 })
 
+test('drops the cache when any module depends on another ID', async () => {
+    // 40 modules that each depend on the one before
+    const chain: Bundle = {}
+    for (let id = 0; id < 40; id++) chain[id] = [{}, id ? [id - 1] : []]
+
+    for (let id = 2; id < 40; id++) {
+        const saved = (await launch(null, chain)).saved()
+        const next = await launch(saved, { ...chain, [id]: [{}, [id - 2]] })
+        expect(next.caches.cache, `module ${id}`).toBe(next.caches.Uncached)
+    }
+})
+
+test('hashes the same bundle the same way on every launch', async () => {
+    const hashes = new Set<number | undefined>()
+    for (let i = 0; i < 3; i++)
+        hashes.add((await launch(null, BundleB)).saved().finds.$bundle?.[0])
+
+    expect([...hashes]).toEqual([expect.any(Number)])
+})
+
 test('drops a cache saved without a bundle hash', async () => {
     const next = await launch(
         { blacklist: [1], finds: { [KeyX]: { 2: 3 } }, version: 3 },

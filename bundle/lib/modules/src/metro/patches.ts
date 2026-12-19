@@ -211,14 +211,11 @@ function applyBlacklist() {
 
 function hashModuleGraph() {
     let hash = mDeps.size
-    let index = 0
 
     mDeps.forEach(deps => {
         hash = ((hash << 5) - hash + deps.length) | 0
-        // Sampled dependency IDs, a full pass costs too much at startup
-        if (!(index++ & 7))
-            for (let i = 0; i < deps.length; i++)
-                hash = ((hash << 5) - hash + deps[i]!) | 0
+        for (let i = 0; i < deps.length; i++)
+            hash = ((hash << 5) - hash + deps[i]!) | 0
     })
 
     // Positive, so any native integer conversion keeps the value
