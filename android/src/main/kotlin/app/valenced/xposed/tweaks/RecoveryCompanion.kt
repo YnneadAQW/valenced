@@ -36,6 +36,9 @@ val recoveryCompanion by tweak {
 
     if (crashCount >= 3) {
         crashRecoveryTriggered = true
+        // Clearing the app cache also gets users out of crash loops, so do the part of it that is ours.
+        runCatching { purgeCaches(File(appInfo.dataDir), File(appInfo.sourceDir)) }
+            .onFailure { log.e("Unable to purge caches", it) }
         // Don't need to reload app since this applies before pluginStates ever gets loaded.
         PluginStatesStore.setActiveSlot(pluginPaths(appInfo.dataDir), PluginStatesStore.DEFAULTS_SLOT, true)
         resetCrashCount()

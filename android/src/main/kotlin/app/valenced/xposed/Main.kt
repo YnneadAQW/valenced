@@ -29,6 +29,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
 
     private val tweaks: List<TweakSpec> = listOf(
         // Framework
+        dexoptGuard,
         lifecycleSupport,
         valencedBridgeSupport,
         scriptLoader,
@@ -54,6 +55,7 @@ class Main : IXposedHookLoadPackage, IXposedHookZygoteInit {
         pluginMethods,
         pluginInstallMethods,
         valencedScriptLoader,
+        bootWatchdog,
     )
 
     override fun initZygote(startupParam: IXposedHookZygoteInit.StartupParam) {

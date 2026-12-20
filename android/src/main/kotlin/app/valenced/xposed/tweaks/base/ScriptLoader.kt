@@ -142,6 +142,9 @@ fun HookScope.runInjectors(
     loadScriptFromAssets: Method,
     loadScriptFromFile: Method,
 ) {
+    // Scripts call bridge methods that only get registered with a Context.
+    tweak.ensureAppContext()
+
     val scope = InjectorScope(tweak, this, loadScriptFromAssets, loadScriptFromFile)
     for (injector in injectors) {
         try {

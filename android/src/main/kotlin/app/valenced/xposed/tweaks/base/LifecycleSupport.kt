@@ -1,6 +1,7 @@
 package app.valenced.xposed.tweaks.base
 
 import android.app.Activity
+import android.app.AndroidAppHelper
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
@@ -30,6 +31,8 @@ private val activityHooked = AtomicBoolean(false)
  * `onCreate`), so other tweaks can use [withAppContext]/[withAppActivity] to await them.
  *
  * The launcher activity is resolved from the package manager, since its class name isn't stable across Discord versions.
+ *
+ * Neither capture may depend on a hook alone, see [ensureAppContext] and [LauncherActivityCallbacks].
  */
 val lifecycleSupport by tweak {
     // Since we updated LSPatch, dexopt now compiles the host's code, inlining ContextWrapper.attachBaseContext into its super calls, so the hook never fires.
@@ -58,6 +61,66 @@ private fun Tweak.onContext(ctx: Context) {
     }
 }
 
+/**
+ * Captures the running Application as [Context] if the `attachBaseContext` hook never fired.
+ *
+ * Bridge methods registered in [withAppContext] must exist before the host's JS runs. JS that calls a missing one
+ * throws while the host bundle loads, and the app stays on its splash screen.
+ *
+ * Only valid once the host created its Application. Subscribers run on the calling thread.
+ */
+internal fun Tweak.ensureAppContext() {
+    if (contextRef.get() != null) return
+
+    val app = runCatching { AndroidAppHelper.currentApplication() }.getOrNull()
+    if (app == null) {
+        log.e("No Context, and no Application to take it from")
+        return
+    }
+
+    log.w("attachBaseContext hook never fired, using the current Application")
+    onContext(app)
+}
+
+private fun Tweak.onActivity(act: Activity) {
+    if (activityRef.get() === act) return
+
+    activityRef = WeakReference(act)
+    log.i("Got Activity")
+
+    if (contextRef.get() == null) {
+        contextRef = WeakReference(act)
+        log.w("Activity created before Context; process may have been recreated")
+        drainContextSubscribers(act)
+    }
+    drainActivitySubscribers(act)
+}
+
+/**
+ * Captures the launcher activity through the framework, for when its `onCreate` hook doesn't fire.
+ *
+ * `onActivityPostCreated` runs right after `onCreate` returns, at the same point as the hook. It only exists on API 29+,
+ * so `onActivityStarted` covers older versions, and activities created before registration.
+ */
+private class LauncherActivityCallbacks(
+    private val name: String,
+    private val onLauncherActivity: (Activity) -> Unit,
+) : Application.ActivityLifecycleCallbacks {
+    private fun capture(activity: Activity) {
+        if (activity.javaClass.name == name) onLauncherActivity(activity)
+    }
+
+    override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) = capture(activity)
+    override fun onActivityStarted(activity: Activity) = capture(activity)
+    override fun onActivityResumed(activity: Activity) = capture(activity)
+
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+    override fun onActivityPaused(activity: Activity) {}
+    override fun onActivityStopped(activity: Activity) {}
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+    override fun onActivityDestroyed(activity: Activity) {}
+}
+
 private fun Tweak.hookLauncherActivity(ctx: Context) {
     val name = try {
         launcherActivityName(ctx)
@@ -65,6 +128,11 @@ private fun Tweak.hookLauncherActivity(ctx: Context) {
         log.e("Unable to resolve the launcher activity", e)
         return
     }
+
+    // During attachBaseContext, the Application is the Context itself, and applicationContext is still null.
+    val app = ctx as? Application ?: ctx.applicationContext as? Application
+    if (app != null) app.registerActivityLifecycleCallbacks(LauncherActivityCallbacks(name) { onActivity(it) })
+    else log.w("No Application to register activity callbacks on")
 
     // The nearest declaration may belong to a superclass, so filter by the exact class.
     var cls: Class<*>? = classLoader.loadClass(name)
@@ -84,17 +152,7 @@ private fun Tweak.hookLauncherActivity(ctx: Context) {
     onCreate.hook {
         after {
             if (thisObject?.javaClass?.name != name) return@after
-
-            val act = thisObject as Activity
-            activityRef = WeakReference(act)
-            log.i("Got Activity")
-
-            if (contextRef.get() == null) {
-                contextRef = WeakReference(act)
-                log.w("Activity created before Context; process may have been recreated")
-                drainContextSubscribers(act)
-            }
-            drainActivitySubscribers(act)
+            onActivity(thisObject as Activity)
         }
     }
 }
@@ -150,6 +208,9 @@ fun withAppContext(block: (Context) -> Unit) {
     }
     block(ctx)
 }
+
+/** The launcher activity, if this process created it yet. */
+internal val appActivity: Activity? get() = activityRef.get()
 
 /** Tweak or plugin code should use [app.valenced.xposed.api.HostScope.withAppActivity] instead. */
 fun withAppActivity(block: (Activity) -> Unit) {

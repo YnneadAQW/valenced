@@ -99,6 +99,22 @@ describe('lookupModules', () => {
         expect(ids(lookupModules(withProps('x')))).toEqual([2, 1])
     })
 
+    test('keeps cached matches after a full lookup', () => {
+        define(1, { x: 1 })
+        const all = withProps('x').scope(
+            FilterScopes.All,
+            FilterScopes.Initialized,
+        )
+
+        expect(ids(lookupModules(all))).toEqual([1])
+        // Served from the cache, so the sweep finds nothing new
+        expect(ids(lookupModules(all))).toEqual([1])
+        expect(cache.finds[all.key]).toEqual({
+            1: FilterResultFlags.Namespace,
+        })
+        expect(lookupModule(all)).toEqual([{ x: 1 }, 1])
+    })
+
     test('still visits modules a previous match initialized', () => {
         defineModule(
             1,
